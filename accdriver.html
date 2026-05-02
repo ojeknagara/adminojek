@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ACC DRIVER</title>
+
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm'
+
+const SUPABASE_URL = "https://stymmythxvfhtfxdvcag.supabase.co";
+const supabase = createClient(
+  SUPABASE_URL,
+  "sb_publishable_SlQWfTzw1vqLS78Acs5EPQ_ww-bYyqM"
+);
+
+const tableBody = () => document.getElementById('tableBody');
+
+function fotoUrl(path){
+    if(!path) return '';
+    return `${SUPABASE_URL}/storage/v1/object/public/data-ojek/${path}`;
+}
+
+async function loadDrivers(){
+    tableBody().innerHTML = "";
+
+    const { data } = await supabase
+        .from('drivers')
+        .select('*')
+        .eq('status','pending')
+        .order('created_at', { ascending: false });
+
+    if(data){
+        data.forEach(d => {
+            const row = document.createElement('tr');
+            row.onclick = ()=> openDetail(d.id);
+            row.innerHTML = `
+                <td>${d.nama}</td>
+                <td>${d.no_wa}</td>
+                <td>${d.alamat}</td>
+                <td><span class="badge">PENDING</span></td>
+            `;
+            tableBody().appendChild(row);
+        });
+    }
+}
+
+window.openDetail = async (id)=>{
+    const { data } = await supabase.from('drivers').select('*').eq('id', id).single();
+
+    document.getElementById('driverId').value = data.id;
+
+    document.getElementById('nama').innerText = data.nama;
+    document.getElementById('wa').innerText = data.no_wa;
+    document.getElementById('alamat').innerText = data.alamat;
+    document.getElementById('nik').innerText = data.nik;
+
+    document.getElementById('foto').src = fotoUrl(data.foto);
+    document.getElementById('ktp').src = fotoUrl(data.foto_ktp);
+    document.getElementById('stnk').src = fotoUrl(data.foto_stnk);
+    document.getElementById('motor').src = fotoUrl(data.foto_motor);
+    document.getElementById('plat').src = fotoUrl(data.foto_plat);
+
+    document.getElementById('modal').classList.add('show');
+}
+
+window.closeModal = ()=>{
+    document.getElementById('modal').classList.remove('show');
+}
+
+window.accDriver = async ()=>{
+    const id = document.getElementById('driverId').value;
+
+    await supabase.from('drivers').update({status:'aktif'}).eq('id', id);
+
+    closeModal();
+    loadDrivers();
+}
+
+window.confirmReject = ()=>{
+    document.getElementById('confirmModal').classList.add('show');
+}
+
+window.rejectDriver = async ()=>{
+    const id = document.getElementById('driverId').value;
+
+    const { data } = await supabase.from('drivers').select('*').eq('id', id).single();
+
+    // hapus file di storage
+    const files = [data.foto, data.foto_ktp, data.foto_stnk, data.foto_motor, data.foto_plat].filter(Boolean);
+
+    if(files.length){
+        await supabase.storage.from('data-ojek').remove(files);
+    }
+
+    await supabase.from('drivers').delete().eq('id', id);
+
+    document.getElementById('confirmModal').classList.remove('show');
+    closeModal();
+    loadDrivers();
+}
+
+window.onload = loadDrivers;
+</script>
+
+<style>
+:root{
+    --primary:#e53935;
+    --dark:#b71c1c;
+    --bg:#f5f5f5;
+}
+
+body{font-family:Arial;background:var(--bg);margin:0}
+
+.header{background:var(--primary);color:#fff;padding:15px;display:flex;justify-content:space-between}
+.container{padding:15px}
+
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:10px;overflow:hidden}
+th,td{padding:12px;border-bottom:1px solid #eee}
+tr:hover{background:#fafafa;cursor:pointer}
+
+.badge{background:orange;color:#fff;padding:5px 10px;border-radius:20px}
+
+button{background:var(--primary);color:#fff;border:none;padding:10px;border-radius:8px;cursor:pointer}
+button:hover{background:var(--dark)}
+
+.modal{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);display:none;align-items:center;justify-content:center}
+.modal.show{display:flex}
+
+.modal-content{background:#fff;padding:20px;border-radius:12px;width:95%;max-width:500px}
+
+.img-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.img-grid img{width:100%;height:90px;object-fit:cover;border-radius:8px}
+
+.actions{display:flex;gap:10px;margin-top:10px}
+</style>
+</head>
+
+<body>
+
+<div class="header">
+    <div>ACC DRIVER</div>
+    <button onclick="history.back()">Kembali</button>
+</div>
+
+<div class="container">
+
+<table>
+<thead>
+<tr>
+<th>Nama</th>
+<th>WA</th>
+<th>Alamat</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody id="tableBody"></tbody>
+</table>
+
+</div>
+
+<!-- MODAL DETAIL -->
+<div class="modal" id="modal">
+<div class="modal-content">
+
+<div class="img-grid">
+<img id="foto">
+<img id="ktp">
+<img id="stnk">
+<img id="motor">
+<img id="plat">
+</div>
+
+<h3 id="nama"></h3>
+<p id="nik"></p>
+<p id="wa"></p>
+<p id="alamat"></p>
+
+<input type="hidden" id="driverId">
+
+<div class="actions">
+<button onclick="accDriver()">ACC</button>
+<button onclick="confirmReject()">Tolak</button>
+<button onclick="closeModal()">Batal</button>
+</div>
+
+</div>
+</div>
+
+<!-- CONFIRM -->
+<div class="modal" id="confirmModal">
+<div class="modal-content">
+<h3>Yakin tolak driver? semua data & foto akan dihapus</h3>
+<div class="actions">
+<button onclick="rejectDriver()">Ya Tolak</button>
+<button onclick="document.getElementById('confirmModal').classList.remove('show')">Batal</button>
+</div>
+</div>
+</div>
+
+</body>
+</html>

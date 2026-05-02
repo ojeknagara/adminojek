@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PENDAPATAN</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+
+<style>
+:root{
+    --primary:#e53935;
+    --dark:#b71c1c;
+    --bg:#f5f5f5;
+    --white:#fff;
+    --radius:12px;
+}
+
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Roboto',sans-serif;}
+body{background:var(--bg);padding:20px;}
+
+.container{max-width:1000px;margin:auto;}
+
+button{
+    padding:10px 15px;
+    border:none;
+    background:var(--primary);
+    color:white;
+    border-radius:8px;
+    cursor:pointer;
+    transition:.2s;
+}
+
+button:hover{background:var(--dark);}
+
+h2{margin:15px 0;}
+
+.card{
+    background:white;
+    padding:15px;
+    border-radius:var(--radius);
+    margin-bottom:20px;
+}
+
+input{
+    padding:10px;
+    border-radius:8px;
+    border:1px solid #ccc;
+    margin-right:10px;
+}
+
+table{
+    width:100%;
+    border-collapse:collapse;
+    margin-top:10px;
+}
+
+th,td{
+    padding:10px;
+    border-bottom:1px solid #eee;
+    text-align:left;
+}
+
+tr:hover{background:#fafafa;}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<button onclick="window.location.href='index.html'">⬅ Kembali</button>
+
+<h2>Pendapatan</h2>
+
+<!-- FILTER -->
+<div class="card">
+    <h3>Filter Tanggal</h3>
+    <input type="date" id="dari">
+    <input type="date" id="ke">
+    <button onclick="filter()">Terapkan</button>
+</div>
+
+<!-- BULANAN -->
+<div class="card">
+    <h3>Total Pendapatan Bulanan</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>Bulan</th>
+                <th>Total</th>
+            </tr>
+        </thead>
+        <tbody id="bulan"></tbody>
+    </table>
+</div>
+
+<!-- LOG -->
+<div class="card">
+    <h3>Log Pendapatan</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>Tanggal</th>
+                <th>Admin</th>
+                <th>Driver</th>
+                <th>Nominal</th>
+            </tr>
+        </thead>
+        <tbody id="log"></tbody>
+    </table>
+</div>
+
+</div>
+
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm";
+
+const supabase = createClient(
+  "https://stymmythxvfhtfxdvcag.supabase.co",
+  "sb_publishable_SlQWfTzw1vqLS78Acs5EPQ_ww-bYyqM"
+);
+
+window.supabase = supabase;
+
+// ===== LOAD BULANAN =====
+async function loadBulanan(){
+    const { data } = await supabase
+        .from("pendapatan_bulanan")
+        .select("*")
+        .order("bulan",{ascending:false});
+
+    const el = document.getElementById("bulan");
+    el.innerHTML="";
+
+    data.forEach(row=>{
+        el.innerHTML += `
+        <tr>
+            <td>${row.bulan}</td>
+            <td>Rp ${Number(row.total).toLocaleString()}</td>
+        </tr>`;
+    });
+}
+
+// ===== LOAD LOG =====
+async function loadLog(){
+    const { data } = await supabase
+        .from("v_log_pendapatan")
+        .select("*");
+
+    renderLog(data);
+}
+
+// ===== FILTER =====
+window.filter = async function(){
+    const dari = document.getElementById("dari").value;
+    const ke = document.getElementById("ke").value;
+
+    let query = supabase.from("v_log_pendapatan_filter").select("*");
+
+    if(dari) query = query.gte("tanggal", dari);
+    if(ke) query = query.lte("tanggal", ke);
+
+    const { data } = await query;
+
+    renderLog(data);
+}
+
+// ===== RENDER LOG =====
+function renderLog(data){
+    const el = document.getElementById("log");
+    el.innerHTML="";
+
+    data.forEach(row=>{
+        el.innerHTML += `
+        <tr>
+            <td>${row.tanggal}</td>
+            <td>${row.nama_admin || '-'}</td>
+            <td>${row.nama_driver || '-'}</td>
+            <td>Rp ${Number(row.nominal).toLocaleString()}</td>
+        </tr>`;
+    });
+}
+
+// ===== REALTIME =====
+supabase.channel('pendapatan')
+.on('postgres_changes',{event:'*',schema:'public',table:'pendapatan_bulanan'},()=>{
+    loadBulanan();
+})
+.on('postgres_changes',{event:'*',schema:'public',table:'log_pendapatan'},()=>{
+    loadLog();
+})
+.subscribe();
+
+// INIT
+loadBulanan();
+loadLog();
+
+</script>
+
+</body>
+</html>

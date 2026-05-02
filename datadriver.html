@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DATA DRIVER</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+
+<style>
+:root {
+    --primary:#e53935;
+    --dark:#b71c1c;
+    --bg:#f5f5f5;
+    --radius:12px;
+}
+
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Roboto',sans-serif;}
+body{background:var(--bg);padding:1rem;}
+
+h2{text-align:center;color:var(--primary);}
+
+button{
+    padding:0.6rem 1rem;
+    border:none;
+    border-radius:var(--radius);
+    background:var(--primary);
+    color:#fff;
+    cursor:pointer;
+}
+button:hover{background:var(--dark);}
+
+input,select{
+    width:100%;
+    padding:0.6rem;
+    border-radius:var(--radius);
+    border:1px solid #ccc;
+    margin-top:5px;
+}
+
+table{width:100%;border-collapse:collapse;margin-top:1rem;background:#fff;border-radius:12px;overflow:hidden;}
+th,td{padding:10px;border-bottom:1px solid #eee;}
+tr:hover{background:rgba(229,57,53,0.1);cursor:pointer;}
+
+/* MODAL */
+.modal-overlay{
+    position:fixed;
+    inset:0;
+    background:rgba(0,0,0,0.5);
+    display:none;
+    justify-content:center;
+    align-items:center;
+}
+
+.modal{
+    background:#fff;
+    padding:1.5rem;
+    border-radius:var(--radius);
+    width:95%;
+    max-width:700px;
+    max-height:90vh;
+    overflow:auto;
+}
+
+.images{
+    display:flex;
+    flex-wrap:wrap;
+    gap:10px;
+    margin-top:10px;
+}
+.images img{
+    width:90px;
+    height:90px;
+    object-fit:cover;
+    border-radius:10px;
+    cursor:pointer;
+}
+
+.zoom{
+    position:fixed;
+    inset:0;
+    background:rgba(0,0,0,0.8);
+    display:none;
+    justify-content:center;
+    align-items:center;
+}
+.zoom img{
+    max-width:90%;
+    max-height:90%;
+}
+
+.modal-buttons{
+    margin-top:1rem;
+    display:flex;
+    gap:10px;
+    justify-content:flex-end;
+}
+</style>
+</head>
+
+<body>
+
+<h2>DATA DRIVER</h2>
+<button onclick="location.href='index.html'">Kembali</button>
+
+<input type="text" id="search" placeholder="Cari driver...">
+
+<table>
+<thead>
+<tr>
+<th>Nama</th>
+<th>No WA</th>
+<th>Status</th>
+<th>Saldo</th>
+</tr>
+</thead>
+<tbody id="tbody"></tbody>
+</table>
+
+<!-- MODAL -->
+<div class="modal-overlay" id="modal">
+<div class="modal">
+
+<h3>Detail Driver</h3>
+<div id="detail"></div>
+
+<h4>Foto</h4>
+<div class="images" id="images"></div>
+
+<label>Status</label>
+<select id="status">
+<option value="aktif">Aktif</option>
+<option value="ditangguhkan">Ditangguhkan</option>
+</select>
+
+<label>Tambah Saldo</label>
+<input type="number" id="saldo">
+
+<div class="modal-buttons">
+<button id="save">Simpan</button>
+<button id="delete">Hapus</button>
+<button id="close">Tutup</button>
+</div>
+
+</div>
+</div>
+
+<!-- ZOOM -->
+<div class="zoom" id="zoom">
+<img id="zoomImg">
+</div>
+
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm";
+
+const supabase = createClient(
+  "https://stymmythxvfhtfxdvcag.supabase.co",
+  "sb_publishable_SlQWfTzw1vqLS78Acs5EPQ_ww-bYyqM"
+);
+
+const tbody = document.getElementById("tbody");
+const modal = document.getElementById("modal");
+
+let selected=null;
+let offset=0;
+let limit=20;
+let loading=false;
+let keyword="";
+
+// LOAD
+async function load(reset=false){
+    if(loading) return;
+    loading=true;
+
+    if(reset){
+        offset=0;
+        tbody.innerHTML="";
+    }
+
+    let query = supabase
+        .from("drivers")
+        .select("*")
+        .order("created_at",{ascending:false})
+        .range(offset, offset+limit-1);
+
+    if(keyword){
+        query = supabase
+        .from("drivers")
+        .select("*")
+        .ilike("nama", `%${keyword}%`)
+        .order("created_at",{ascending:false})
+        .range(offset, offset+limit-1);
+    }
+
+    const { data } = await query;
+
+    data.forEach(d=>{
+        const tr=document.createElement("tr");
+        tr.innerHTML=`
+            <td>${d.nama}</td>
+            <td>${d.no_wa}</td>
+            <td>${d.status}</td>
+            <td>Rp ${Number(d.saldo).toLocaleString()}</td>
+        `;
+        tr.onclick=()=>openModal(d.id);
+        tbody.appendChild(tr);
+    });
+
+    offset+=limit;
+    loading=false;
+}
+
+// SCROLL LOAD
+window.addEventListener("scroll",()=>{
+    if(window.innerHeight+window.scrollY>=document.body.offsetHeight-200){
+        load();
+    }
+});
+
+// SEARCH
+document.getElementById("search").addEventListener("input", e=>{
+    keyword=e.target.value;
+    load(true);
+});
+
+// MODAL DETAIL (FULL FIX)
+async function openModal(id){
+    const { data } = await supabase
+        .from("drivers")
+        .select("*")
+        .eq("id",id)
+        .single();
+
+    if(!data) return;
+    selected=data;
+
+    document.getElementById("detail").innerHTML=`
+        <b>Nama:</b> ${data.nama}<br>
+        <b>WA:</b> ${data.no_wa}<br>
+        <b>NIK:</b> ${data.nik}<br>
+        <b>Status:</b> ${data.status}<br>
+        <b>Saldo:</b> Rp ${Number(data.saldo).toLocaleString()}<br>
+        <b>On Bid:</b> ${data.on_bid ? 'Ya':'Tidak'}<br>
+        <b>Alamat:</b> ${data.alamat}<br>
+        <b>Daftar:</b> ${new Date(data.created_at).toLocaleString()}
+    `;
+
+    document.getElementById("status").value=data.status;
+    document.getElementById("saldo").value="";
+
+    const list=['foto','foto_ktp','foto_stnk','foto_motor','foto_plat'];
+    const box=document.getElementById("images");
+    box.innerHTML="";
+
+    list.forEach(k=>{
+        if(data[k]){
+            const url = supabase.storage.from("data-ojek").getPublicUrl(data[k]).data.publicUrl;
+            const img=document.createElement("img");
+            img.src=url;
+            img.onclick=()=>zoom(url);
+            img.loading="lazy";
+            box.appendChild(img);
+        }
+    });
+
+    modal.style.display="flex";
+}
+
+// ZOOM
+function zoom(src){
+    document.getElementById("zoomImg").src=src;
+    document.getElementById("zoom").style.display="flex";
+}
+document.getElementById("zoom").onclick=()=>document.getElementById("zoom").style.display="none";
+
+// CLOSE
+document.getElementById("close").onclick=()=>modal.style.display="none";
+
+// SAVE
+document.getElementById("save").onclick=async ()=>{
+    const status=document.getElementById("status").value;
+    const nominal=Number(document.getElementById("saldo").value)||0;
+
+    await supabase.from("drivers").update({
+        status,
+        on_bid: status==="aktif"
+    }).eq("id",selected.id);
+
+    if(nominal>0){
+        const session = JSON.parse(localStorage.getItem("admin_session"));
+        await supabase.rpc("tambah_saldo_driver",{
+            p_admin_id: session.admin.id,
+            p_driver_id: selected.id,
+            p_nominal: nominal
+        });
+    }
+
+    modal.style.display="none";
+    load(true);
+};
+
+// DELETE
+document.getElementById("delete").onclick=async ()=>{
+    await supabase.from("drivers").delete().eq("id",selected.id);
+    modal.style.display="none";
+    load(true);
+};
+
+// REALTIME
+supabase.channel('driver')
+.on('postgres_changes',{event:'*',schema:'public',table:'drivers'},()=>load(true))
+.subscribe();
+
+load();
+</script>
+
+</body>
+</html>

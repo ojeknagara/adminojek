@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AKUN ADMIN</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+
+<style>
+:root{
+    --primary:#e53935;
+    --dark:#b71c1c;
+    --bg:#f5f5f5;
+    --white:#fff;
+    --radius:12px;
+}
+
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Roboto',sans-serif;}
+body{background:var(--bg);padding:20px;}
+
+h2{margin-bottom:15px;}
+
+.container{
+    max-width:900px;
+    margin:auto;
+}
+
+/* BUTTON */
+button{
+    padding:10px 15px;
+    border:none;
+    background:var(--primary);
+    color:white;
+    border-radius:8px;
+    cursor:pointer;
+    transition:.2s;
+}
+
+button:hover{background:var(--dark);}
+
+/* FORM */
+.form{
+    background:white;
+    padding:20px;
+    border-radius:var(--radius);
+    margin-bottom:20px;
+}
+
+input{
+    width:100%;
+    padding:10px;
+    margin-top:10px;
+    border-radius:8px;
+    border:1px solid #ccc;
+}
+
+/* TABLE */
+table{
+    width:100%;
+    border-collapse:collapse;
+    background:white;
+    border-radius:var(--radius);
+    overflow:hidden;
+}
+
+th,td{
+    padding:12px;
+    border-bottom:1px solid #eee;
+    text-align:left;
+}
+
+tr:hover{
+    background:#f9f9f9;
+}
+
+/* PASSWORD */
+.password-box{
+    display:flex;
+    align-items:center;
+    gap:10px;
+}
+
+/* MODAL */
+.modal{
+    position:fixed;
+    inset:0;
+    background:rgba(0,0,0,0.5);
+    display:none;
+    align-items:center;
+    justify-content:center;
+}
+
+.modal-content{
+    background:white;
+    padding:20px;
+    border-radius:var(--radius);
+    width:90%;
+    max-width:300px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<button onclick="window.location.href='index.html'">⬅ Kembali</button>
+
+<h2>Akun Admin</h2>
+
+<!-- FORM -->
+<div class="form">
+    <h3>Tambah Akun</h3>
+    <input type="text" id="username" placeholder="Username">
+    <input type="password" id="password" placeholder="Password">
+    <button onclick="tambah()">Simpan</button>
+</div>
+
+<!-- TABLE -->
+<table>
+    <thead>
+        <tr>
+            <th>Username</th>
+            <th>Password</th>
+            <th>Aksi</th>
+        </tr>
+    </thead>
+    <tbody id="data"></tbody>
+</table>
+
+</div>
+
+<!-- MODAL -->
+<div id="modal" class="modal">
+    <div class="modal-content">
+        <p>Yakin hapus akun?</p>
+        <button onclick="hapus()">Ya</button>
+        <button onclick="closeModal()">Batal</button>
+    </div>
+</div>
+
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm";
+
+const supabase = createClient(
+  "https://stymmythxvfhtfxdvcag.supabase.co",
+  "sb_publishable_SlQWfTzw1vqLS78Acs5EPQ_ww-bYyqM"
+);
+
+window.supabase = supabase;
+
+// LOAD DATA
+async function load(){
+    const { data } = await supabase.from("admin").select("*").order("created_at",{ascending:false});
+    render(data);
+}
+
+// RENDER
+function render(data){
+    const tbody = document.getElementById("data");
+    tbody.innerHTML="";
+
+    data.forEach(row=>{
+        tbody.innerHTML += `
+        <tr>
+            <td>${row.username}</td>
+            <td>
+                <div class="password-box">
+                    <input type="password" value="${row.password}" id="pass-${row.id}" readonly>
+                    <button onclick="toggle('${row.id}')">👁️</button>
+                </div>
+            </td>
+            <td>
+                <button onclick="openModal('${row.id}')">Hapus</button>
+            </td>
+        </tr>
+        `;
+    });
+}
+
+// TOGGLE PASSWORD
+window.toggle = function(id){
+    const input = document.getElementById("pass-"+id);
+    input.type = input.type === "password" ? "text" : "password";
+}
+
+// TAMBAH
+window.tambah = async function(){
+    const username = document.getElementById("username").value.trim();
+    const password = document.getElementById("password").value.trim();
+
+    if(!username || !password) return;
+
+    await supabase.from("admin").insert([{username,password}]);
+
+    document.getElementById("username").value="";
+    document.getElementById("password").value="";
+
+    load();
+}
+
+// DELETE
+let idHapus=null;
+
+window.openModal = function(id){
+    idHapus=id;
+    document.getElementById("modal").style.display="flex";
+}
+
+window.closeModal = function(){
+    document.getElementById("modal").style.display="none";
+}
+
+window.hapus = async function(){
+    await supabase.from("admin").delete().eq("id",idHapus);
+    closeModal();
+    load();
+}
+
+// REALTIME
+supabase.channel('admin')
+.on('postgres_changes',{event:'*',schema:'public',table:'admin'},()=>{
+    load();
+})
+.subscribe();
+
+// INIT
+load();
+</script>
+
+</body>
+</html>
